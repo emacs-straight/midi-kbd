@@ -1,2 +1,0 @@
-;; Generated package description from midi-kbd.el  -*- no-byte-compile: t -*-
-(define-package "midi-kbd" "0.2.0.20221221.80736" "Create keyboard events from Midi input" '((emacs "25")) :commit "9de0ced3a8c82b43b6658f43a682412771c05220" :url "https://elpa.gnu.org/packages/midi-kbd.html" :authors '(("David Kastrup" . "dak@gnu.org")) :maintainer '("David Kastrup" . "dak@gnu.org") :keywords '("convenience" "hardware" "multimedia"))
