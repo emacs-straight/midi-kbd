@@ -1,10 +1,10 @@
 ;;; midi-kbd.el --- Create keyboard events from Midi input  -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2015 Free Software Foundation, Inc.
+;; Copyright (C) 2015-2026 Free Software Foundation, Inc.
 
 ;; Author: David Kastrup <dak@gnu.org>
 ;; Keywords: convenience, hardware, multimedia
-;; Version: 0.2
+;; Version: 0.27
 ;; Maintainer: David Kastrup <dak@gnu.org>
 ;; Package-Requires: ((emacs "25"))
 
@@ -63,6 +63,7 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'cl-lib))
 
 (defconst midikbd-notenames
   (vconcat
@@ -226,9 +227,11 @@ a \"pivot\" from within the sorted range."
 				       ts)))))))))
     (lambda (_process string)
       (let* ((ct (current-time))
-	     (ts (+ (* (nth 0 ct) 65536000)
-		    (* (nth 1 ct) 1000)
-		    (/ (nth 2 ct) 1000)))
+	     (ts (if (fboundp #'time-convert)
+		     (car (time-convert ct 1000))
+		   (+ (* (nth 0 ct) 65536000)
+		      (* (nth 1 ct) 1000)
+		      (/ (nth 2 ct) 1000))))
 	     (str (ccl-execute-on-string 'midikbd-decoder
 					 state string t t)))
 	(setq unread-command-events
@@ -248,7 +251,7 @@ a \"pivot\" from within the sorted range."
   "Default MIDI raw device for midikbd."
   :type '(file)
   :group 'midi-kbd
-  :package-version '(midi-kbd . "0.2"))
+  :package-version '(midi-kbd . "0.27"))
 
 ;;;###autoload
 (defun midikbd-open (file)
@@ -278,6 +281,60 @@ devices."
 			 :filter (midikbd-filter-create)
 			 :sentinel #'ignore
 			 :noquery t)))
+
+;;;###autoload
+(defun midikbd-open-alsa (port)
+  "Open the ALSA Midi device PORT as a source for Midi input.
+
+This requires the presence of the `amidi' utility.  Due to its
+quirkiness, the `/dev/stdout' pseudo-file is also required."
+  (interactive (list (let ((lst (cl-loop
+				 with res = (shell-command-to-string "amidi -l")
+				 for pos = nil then (match-end 0)
+				 while (string-match "^I[^ \t]*[ \t]+\\([^ \t]+\\)"
+						     res pos)
+				 collect (match-string 1 res))))
+		       (completing-read
+			"ALSA Midi Device: "
+			lst
+			nil
+			'confirm
+			nil
+			nil
+			(or lst "hw:0,0")))))
+  (let* ((buffer (get-buffer-create (concat " *Midi process " port " *")))
+	 (oldproc (get-buffer-process buffer)))
+    (if (processp oldproc) (delete-process oldproc))
+    (make-process :buffer buffer
+		  :name (buffer-name buffer)
+		  :coding 'raw-text
+		  :filter (midikbd-filter-create)
+		  :sentinel #'ignore
+		  :noquery t
+		  :command (list "amidi" "-p" port "-r" "/dev/stdout")
+		  :stderr nil
+		  :connection-type 'pipe)))
+
+;;;###autoload
+(defun midikbd-close (port-or-file)
+  "Close the specified MIDI device or file.
+
+This just kills the buffer associated with the MIDI input process."
+  (interactive (list (let ((lst (cl-loop
+				 for buf in (buffer-list)
+				 for name = (buffer-name buf)
+				 if (string-match "\\` \\*Midi process \\(.*\\) \\*\\'" name)
+				 collect (match-string 1 name))))
+		       (completing-read
+			"Midi Device: "
+			lst
+			nil
+			t
+			nil
+			nil
+			lst))))
+  (when (not (zerop (length port-or-file)))
+    (kill-buffer (concat " *Midi process " port-or-file " *"))))
 
 (provide 'midi-kbd)
 ;;; midi-kbd.el ends here
